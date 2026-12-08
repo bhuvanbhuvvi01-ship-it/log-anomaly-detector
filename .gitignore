@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+.venv/
+__pycache__/
+*.py[cod]
+
+# builds & caches
+.next/
+out/
+dist/
+build/
+*.tsbuildinfo
+next-env.d.ts
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+coverage/
+.coverage
+htmlcov/
+
+# env & secrets
+.env
+.env.*
+!.env.example
+*.pem
+
+# local data
+dump.rdb
+*.sqlite
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
+*.log
