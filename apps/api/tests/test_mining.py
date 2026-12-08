@@ -121,6 +121,13 @@ class TestEmbedding:
         c = embed("Order <NUM> persisted in <NUM> ms")
         assert cosine(a, b) > 0.8 > 0.3 > cosine(a, c)
 
+    def test_concepts_and_stems_bridge_vocabulary(self) -> None:
+        q = embed("database connection timeout")
+        pool = embed("HikariPool-<NUM> - Connection is not available, request timed out after <NUM>ms.")
+        unrelated = embed("User <NUM> logged in from <IP>")
+        assert cosine(q, pool) > 0.3 > 0.05 > cosine(q, unrelated)
+        assert {"k:timeout", "t:connect"} <= set(features("connection timed out"))
+
     def test_camel_case_subwords(self) -> None:
         f = features("NullPointerException thrown")
         assert {"s:null", "s:pointer", "s:exception", "u:nullpointerexception", "b:nullpointerexception_thrown"} <= set(f)

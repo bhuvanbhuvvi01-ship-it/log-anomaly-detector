@@ -14,7 +14,7 @@ down_revision: str | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-EMBEDDING_DIM = 256
+EMBEDDING_DIM = 512
 
 
 def upgrade() -> None:

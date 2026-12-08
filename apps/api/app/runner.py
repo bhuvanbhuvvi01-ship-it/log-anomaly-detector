@@ -82,9 +82,15 @@ class PipelineRunner:
     def _consume(self) -> None:
         consumer = StreamConsumer(self.settings, self.sessions, self.redis)
         block = min(self.settings.consumer_block_ms, 2_000)
+        last_prune = 0.0
         while not self.stop_event.is_set():
             try:
                 consumer.step(block_ms=block)
+                if time.monotonic() - last_prune > 600:
+                    # Forget consumers of dead processes once they hold nothing (their pending entries
+                    # were XAUTOCLAIMed by now) so XINFO reflects the live fleet.
+                    consumer.stream.prune_consumers(idle_ms=3_600_000)
+                    last_prune = time.monotonic()
             except Exception:
                 logger.exception("consumer iteration failed; backing off")
                 self.stop_event.wait(2.0)

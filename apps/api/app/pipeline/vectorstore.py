@@ -3,7 +3,7 @@
 Embeddings are stored portably as PostgreSQL `real[]`. Two interchangeable backends:
 
 * `PgVectorStore`: when the pgvector extension is installed, cosine distance runs in the database
-  (`embedding::vector(256) <=> query`), served by an HNSW expression index created by the migration.
+  (`embedding::vector(512) <=> query`), served by an HNSW expression index created by the migration.
 * `PythonVectorStore`: loads candidate vectors and computes cosine similarity in-process. Fine for the
   thousands of signatures a typical deployment mines; the README documents pgvector for larger ones.
 

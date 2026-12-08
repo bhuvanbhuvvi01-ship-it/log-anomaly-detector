@@ -42,6 +42,11 @@ def drain_stream() -> int:
 def limited(monkeypatch: pytest.MonkeyPatch, **env: str) -> TestClient:
     for k, v in env.items():
         monkeypatch.setenv(k, v)
+    # Fixed-window limits reset on minute boundaries: pin the clock so a test can't straddle one.
+    import app.core.ratelimit as rl
+
+    frozen = (time.time() // 60) * 60 + 30
+    monkeypatch.setattr(rl, "now", lambda: frozen)
     get_settings.cache_clear()
     r = get_redis()
     for k in r.scan_iter(match="lad:test:rl:*"):  # start the limited client with fresh windows

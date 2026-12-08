@@ -30,6 +30,8 @@ from app.schemas import (
 router = APIRouter(prefix="/signatures", tags=["signatures"])
 Hours = Annotated[int, Query(ge=1, le=24 * 14)]
 SPARK_POINTS = 24
+# Below this cosine a "match" is hashing noise rather than shared vocabulary or concepts.
+MIN_SEMANTIC_SIMILARITY = 0.1
 
 
 def _decorate(db: Session, sigs: list[Signature], hours: int, now: datetime) -> list[SignatureListItem]:
@@ -102,7 +104,7 @@ def list_signatures(
             raise bad_request("Semantic search needs a query (q)")
         store = make_vector_store(db, get_settings().vector_backend)
         hits = store.nearest(db, embed(mask(q)), k=min(page * page_size, 100), where=VectorFilter(service=service, level=level, kind=kind))
-        hits = hits[(page - 1) * page_size : page * page_size]
+        hits = [h for h in hits if h[1] >= MIN_SEMANTIC_SIMILARITY][(page - 1) * page_size : page * page_size]
         by_id = {s.id: s for s in db.scalars(select(Signature).where(Signature.id.in_([h[0] for h in hits])))}
         sigs = [by_id[h[0]] for h in hits if h[0] in by_id]
         items = _decorate(db, sigs, hours, now)

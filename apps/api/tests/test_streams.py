@@ -115,6 +115,16 @@ class TestConsumerGroup:
         assert dead[0][1]["original_id"] == bad and "deliveries" in dead[0][1]["reason"]
         assert good != bad
 
+    def test_idle_consumers_without_pending_entries_are_pruned(self) -> None:
+        c = consumer("worker-a")
+        c.stream.ensure_group()
+        c.stream.publish(fields(ORDERS[:1]))
+        c.step(block_ms=None)
+        assert [x["name"] for x in c.stream.consumers()] == ["worker-a"]
+        assert c.stream.prune_consumers(idle_ms=60_000) == 0  # still fresh
+        assert c.stream.prune_consumers(idle_ms=-1) == 1
+        assert c.stream.consumers() == []
+
     def test_ensure_group_is_idempotent_and_backlog_without_stream(self) -> None:
         c = consumer("worker-a")
         assert c.stream.backlog() == 0

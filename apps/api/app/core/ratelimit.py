@@ -8,6 +8,11 @@ from app.core.errors import AppError
 from app.core.redis import get_redis, key
 
 
+def now() -> float:
+    """Clock used for rate-limit windows (a seam for tests)."""
+    return time.time()
+
+
 def client_ip(request: Request) -> str:
     return request.client.host if request.client else "unknown"
 
@@ -17,7 +22,8 @@ def hit(scope: str, identity: str, limit: int) -> None:
 
     Fails open if Redis is unavailable: rate limiting protects the service but must not take it down.
     """
-    window = int(time.time() // 60)
+    current = now()
+    window = int(current // 60)
     k = key("rl", scope, identity, window)
     try:
         pipe = get_redis().pipeline()
@@ -27,7 +33,7 @@ def hit(scope: str, identity: str, limit: int) -> None:
     except RedisError:
         return
     if count > limit:
-        retry = 60 - int(time.time() % 60)
+        retry = 60 - int(current % 60)
         raise AppError(429, "RATE_LIMITED", f"Too many requests; retry in {retry}s", {"retryAfter": retry})
 
 

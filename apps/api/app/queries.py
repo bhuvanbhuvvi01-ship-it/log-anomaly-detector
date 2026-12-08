@@ -20,7 +20,9 @@ def pick_step(hours: int, bucket_seconds: int, max_points: int) -> int:
 
 
 def time_axis(now: datetime, hours: int, step: int) -> list[datetime]:
-    end = floor_to(now, step)
+    """`hours` worth of complete steps ending with the last *finished* one (a step still filling up
+    would read as a sudden drop)."""
+    end = floor_to(now, step) - timedelta(seconds=step)
     n = (hours * 3600) // step
     return [end - timedelta(seconds=step * (n - 1 - i)) for i in range(n)]
 

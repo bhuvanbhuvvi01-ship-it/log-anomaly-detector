@@ -92,7 +92,8 @@ def build_context(db: Session, incident: Incident, bucket_seconds: int, now: dat
     start = _floor(incident.started_at, b)
     end = _floor(min(max(incident.last_activity_at, start + timedelta(seconds=b)), now), b)
     window_start = start - timedelta(seconds=b * PRE_WINDOW_BUCKETS)
-    window_end = min(end + timedelta(seconds=b * POST_WINDOW_BUCKETS), _floor(now, b))
+    # The bucket containing `now` is still filling up; showing it would look like a sudden drop.
+    window_end = max(end, min(end + timedelta(seconds=b * POST_WINDOW_BUCKETS), _floor(now, b) - timedelta(seconds=b)))
     n = int((window_end - window_start).total_seconds()) // b + 1
     buckets = [window_start + timedelta(seconds=b * i) for i in range(n)]
     index = {bk: i for i, bk in enumerate(buckets)}
