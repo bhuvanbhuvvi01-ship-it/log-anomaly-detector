@@ -1,0 +1,32 @@
+[project]
+name = "log-anomaly-detector-api"
+version = "1.0.0"
+description = "Semantic API & log anomaly detector: Drain template mining, embedding-based signature merging, robust spike detection"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 140
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "N"]
+ignore = [
+  "E501",  # long lines are left to the formatter; remaining ones are user-facing strings and sample log lines
+  "RUF001",  # intentional typographic characters (×, –, ≥) in user-facing text
+  "B008",  # FastAPI Depends() in defaults is idiomatic
+  "S311",  # random is used for synthetic log generation and reservoir sampling, never for security
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106", "S107", "S104"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+exclude = ["alembic/versions", ".venv"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+filterwarnings = ["ignore::DeprecationWarning", "ignore:Using `httpx`"]
