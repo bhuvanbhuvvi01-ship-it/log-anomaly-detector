@@ -1,0 +1,132 @@
+# Whole stack in one command:
+#   cp .env.example .env      # set POSTGRES_PASSWORD, JWT_SECRET, SEED_PASSWORD
+#   docker compose up --build -d
+# Demo data (~26 h of generated logs with three incidents, then detection + summaries):
+#   docker compose --profile seed run --rm seed
+# Stream live demo logs (key printed by the seed):
+#   docker compose --profile demo run --rm -e API_KEY=lad_… generator
+# Separate pipeline workers instead of the in-process pipeline:
+#   PIPELINE_IN_PROCESS=false docker compose --profile workers up -d --scale worker=3
+
+x-api: &api
+  build:
+    context: .
+    dockerfile: apps/api/Dockerfile
+  image: log-anomaly-detector-api:local
+  restart: unless-stopped
+  environment: &api-env
+    ENVIRONMENT: production
+    PORT: "4600"
+    DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@postgres:5432/logs
+    REDIS_URL: redis://redis:6379/0
+    JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+    CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3600}
+    PIPELINE_IN_PROCESS: ${PIPELINE_IN_PROCESS:-true}
+    LLM_API_KEY: ${LLM_API_KEY:-}
+    LLM_BASE_URL: ${LLM_BASE_URL:-https://api.openai.com/v1}
+    LLM_MODEL: ${LLM_MODEL:-gpt-4o-mini}
+    # Trust X-Forwarded-For only from the web container's network.
+    FORWARDED_ALLOW_IPS: "*"
+  depends_on:
+    postgres:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+
+services:
+  postgres:
+    # PostgreSQL 16 with the pgvector extension (the app falls back to in-process search without it).
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: logs
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d logs"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *api
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
+
+  api:
+    <<: *api
+    ports:
+      - "4600:4600"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    <<: *api
+    profiles: ["workers"]
+    command: ["python", "-m", "app.worker"]
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  seed:
+    <<: *api
+    profiles: ["seed"]
+    restart: "no"
+    command: ["python", "-m", "app.seed"]
+    environment:
+      <<: *api-env
+      SEED_PASSWORD: ${SEED_PASSWORD:?set SEED_PASSWORD in .env}
+    healthcheck:
+      disable: true
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+  generator:
+    <<: *api
+    profiles: ["demo"]
+    restart: "no"
+    command: ["sh", "-c", "exec python -m app.generator live --api-url http://api:4600 --api-key \"$${API_KEY:?pass -e API_KEY=lad_...}\""]
+    healthcheck:
+      disable: true
+    depends_on:
+      api:
+        condition: service_healthy
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    image: log-anomaly-detector-web:local
+    restart: unless-stopped
+    environment:
+      PORT: "3600"
+      API_INTERNAL_URL: http://api:4600
+    ports:
+      - "3600:3600"
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  redisdata:
